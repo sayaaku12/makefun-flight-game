@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SKYRING RUN — a flight game</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1622;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #eaf3fb; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+
+  /* ---- HUD ---- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  #hud-top { position: absolute; top: 0; left: 0; right: 0; display: flex;
+    justify-content: center; gap: 8px; padding: 10px; flex-wrap: wrap; }
+  .chip { background: rgba(8, 16, 26, 0.72); border: 1px solid rgba(160, 200, 235, 0.35);
+    border-radius: 10px; padding: 6px 12px; text-align: center; min-width: 86px;
+    backdrop-filter: blur(2px); }
+  .chip .lab { font-size: 10px; letter-spacing: 0.14em; color: #9fb8cc; font-weight: 700; }
+  .chip .val { font-size: 20px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .chip.wide { min-width: 130px; }
+  #hud-fuelbar-wrap { height: 6px; background: rgba(255,255,255,0.15); border-radius: 3px; margin-top: 4px; overflow: hidden; }
+  #hud-fuelbar { height: 100%; width: 100%; background: #ffd23e; border-radius: 3px; }
+  #hud-fuelbar.low { background: #ff5a4e; }
+  #hud-msg { position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
+    font-size: 30px; font-weight: 900; color: #ffd23e; text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+    white-space: nowrap; }
+  #hud-bottom { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  #instruments { border-radius: 12px; box-shadow: 0 4px 24px rgba(0,0,0,0.45); max-width: 92vw; }
+  #hud-keys { font-size: 12px; color: #c8dcec; background: rgba(8,16,26,0.6);
+    border-radius: 8px; padding: 4px 10px; }
+
+  /* ---- Full-screen overlays ---- */
+  .overlay { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center;
+    justify-content: center; background: rgba(5, 12, 20, 0.55); backdrop-filter: blur(3px); }
+  .panel { background: rgba(10, 22, 36, 0.92); border: 1px solid rgba(160, 200, 235, 0.4);
+    border-radius: 18px; padding: 28px 34px; max-width: 620px; width: min(92vw, 620px);
+    text-align: center; box-shadow: 0 12px 48px rgba(0,0,0,0.6); }
+  .panel h1 { margin: 0 0 4px; font-size: 46px; letter-spacing: 0.06em; color: #ffd23e; }
+  .panel h1.bad { color: #ff6a5e; }
+  .panel h2 { margin: 0 0 10px; font-size: 15px; letter-spacing: 0.28em; color: #9fd4ef; font-weight: 700; }
+  .panel p { margin: 8px 0; color: #d6e6f5; line-height: 1.5; font-size: 15px; }
+  .panel .big { font-size: 20px; font-weight: 800; color: #ffffff; }
+  .missions { display: flex; gap: 10px; margin: 16px 0; flex-wrap: wrap; justify-content: center; }
+  .missions button { flex: 1; min-width: 150px; background: #14324a; color: #eaf3fb;
+    border: 2px solid #2c5a7d; border-radius: 12px; padding: 12px 10px; cursor: pointer;
+    font-size: 14px; font-weight: 700; }
+  .missions button small { display: block; font-weight: 400; color: #9fb8cc; margin-top: 4px; font-size: 12px; }
+  .missions button.active { border-color: #ffd23e; background: #1d4a68; }
+  .missions button:hover { border-color: #ffd23e; }
+  .btn { display: inline-block; margin: 6px 4px 0; background: #ffd23e; color: #1a2a12;
+    border: none; border-radius: 10px; padding: 11px 22px; font-size: 15px; font-weight: 800;
+    cursor: pointer; }
+  .btn.ghost { background: transparent; color: #cfe6ff; border: 2px solid #2c5a7d; }
+  .btn:hover { filter: brightness(1.08); }
+  .keys-table { margin: 12px auto 4px; font-size: 13px; color: #b9d2e6; line-height: 1.7; text-align: left; }
+  .keys-table b { color: #fff; background: #22394e; border-radius: 5px; padding: 1px 7px; font-family: inherit; }
+  #menu-best { color: #ffd23e; font-weight: 700; }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="SKYRING RUN: fly a prop plane through glowing rings over a tropical archipelago"></canvas>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="hud-top">
+    <div class="chip"><div class="lab">ALTITUDE</div><div class="val" id="hud-alt">0 ft</div></div>
+    <div class="chip"><div class="lab">AIRSPEED</div><div class="val" id="hud-spd">0 kts</div></div>
+    <div class="chip"><div class="lab">HEADING</div><div class="val" id="hud-hdg">000°</div></div>
+    <div class="chip"><div class="lab">FUEL</div><div class="val" id="hud-fuel">100%</div>
+      <div id="hud-fuelbar-wrap"><div id="hud-fuelbar"></div></div></div>
+    <div class="chip"><div class="lab">RING</div><div class="val" id="hud-ring">1/8</div></div>
+    <div class="chip"><div class="lab">SCORE</div><div class="val" id="hud-score">0</div></div>
+    <div class="chip"><div class="lab">TIME</div><div class="val" id="hud-time">00:00</div></div>
+    <div class="chip wide"><div class="lab">MISSION</div><div class="val" id="hud-mission" style="font-size:15px">Ring Run</div></div>
+  </div>
+  <div id="hud-msg" class="hidden"></div>
+  <div id="hud-bottom">
+    <canvas id="instruments" width="860" height="150" aria-label="Cockpit instruments: attitude, airspeed, altitude, fuel"></canvas>
+    <div id="hud-keys">Arrows pitch &amp; roll · W/S throttle · A/D rudder · drag mouse to look · P pause · M mute</div>
+  </div>
+</div>
+
+<!-- Title / mission menu -->
+<div id="menu" class="overlay">
+  <div class="panel">
+    <h2>MAKE.FUN · BEST FLIGHT GAME</h2>
+    <h1>SKYRING RUN</h1>
+    <p>One yellow prop plane, one tropical archipelago, and a sky full of glowing rings.
+       Throttle up, thread the rings, and bring her home on the runway — before the fuel runs out.</p>
+    <div class="missions">
+      <button data-mission="0" class="active">1 · RING RUN<small>8 rings · timed slalom</small></button>
+      <button data-mission="1">2 · ISLAND TOUR<small>6 rings · one per island</small></button>
+      <button data-mission="2">3 · PRECISION LANDING<small>2 rings + a judged landing</small></button>
+    </div>
+    <p id="menu-mission-blurb">Fly the slalom: 8 glowing rings over the lagoon. Fast and centred wins.</p>
+    <p id="menu-best">No flights logged yet — make the first one count.</p>
+    <button class="btn" id="menu-fly" onclick="document.querySelector('[data-mission].active').click()">FLY ▸</button>
+    <button class="btn ghost" id="menu-how">HOW TO FLY</button>
+    <div id="howto" class="hidden">
+      <div class="keys-table">
+        <b>↑ / ↓</b> pitch nose up / down &nbsp;·&nbsp; <b>← / →</b> bank left / right<br>
+        <b>W / S</b> throttle up / down (Shift / Ctrl work too) &nbsp;·&nbsp; <b>A / D</b> rudder<br>
+        <b>Mouse drag</b> look around &nbsp;·&nbsp; <b>P</b> pause &nbsp;·&nbsp; <b>R</b> restart &nbsp;·&nbsp; <b>M</b> mute<br>
+        Fly through a ring's centre for the biggest bonus. Below 42 kts the nose drops —
+        keep the speed up. Land on the runway, slow and level, for the landing bonus.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Pause -->
+<div id="pause" class="overlay hidden">
+  <div class="panel">
+    <h1>PAUSED</h1>
+    <p class="big">The sky will wait.</p>
+    <button class="btn" id="btn-resume">RESUME ▸</button>
+    <button class="btn ghost" id="btn-restart">RESTART MISSION</button>
+    <button class="btn ghost" id="btn-menu">MAIN MENU</button>
+  </div>
+</div>
+
+<!-- End of sortie -->
+<div id="end" class="overlay hidden">
+  <div class="panel">
+    <h1 id="end-title">MISSION COMPLETE</h1>
+    <p class="big" id="end-detail"></p>
+    <p id="end-score"></p>
+    <button class="btn" id="btn-again">FLY AGAIN ▸</button>
+    <button class="btn ghost" id="btn-menu2">MAIN MENU</button>
+  </div>
+</div>
+
+<script src="./vendor/three.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
